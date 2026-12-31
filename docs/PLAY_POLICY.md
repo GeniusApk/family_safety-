@@ -6,16 +6,15 @@ enterprise device management), with strict requirements.
 - [ ] Market only as parental control for parents/guardians
 - [ ] Never present as spying or secret surveillance
 - [ ] Never hide or cloak tracking behaviour
-- [ ] Persistent notification while the child app runs
+- [x] Persistent notification while the child app runs (shows repair state if setup incomplete)
 - [ ] Unique, clearly identifying app icon on the child phone
 - [ ] Disclose all monitoring functionality in the Play listing
-- [ ] Prominent in-app disclosure and consent before permissions
-- [ ] `isMonitoringTool` manifest flag with child-monitoring value
-- [ ] Accessibility declaration with demo video of the parental use case
-- [ ] Background location declaration with clear justification
-- [ ] Data safety form matches actual collection (location, app usage,
-      device info)
-- [ ] Privacy policy URL live before submission
+- [x] Prominent in-app disclosure and consent before permissions (Phase 3, Hindi+English)
+- [x] `isMonitoringTool` manifest flag = child_monitoring (verified Phase 3)
+- [x] Accessibility declaration text + demo video script (`docs/PLAY_STORE.md`); video recording pending
+- [x] Background location declaration text (`docs/PLAY_STORE.md`)
+- [x] Data safety answers drafted (`docs/PLAY_STORE.md`); enter in Console at submission
+- [ ] Privacy policy URL live before submission (draft: `docs/PRIVACY_POLICY.md`)
 - [ ] No linking to non-compliant APKs outside Play
 - [ ] Families policy compliance if targeting children
 
