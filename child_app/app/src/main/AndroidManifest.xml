@@ -71,6 +71,12 @@
             </intent-filter>
         </service>
 
+        <!-- Home/school geofence transitions (Phase 2). -->
+        <receiver
+            android:name=".GeofenceReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
