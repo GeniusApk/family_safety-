@@ -22,9 +22,15 @@ class ProtectionService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        // Phase 1 sync: policy listener + periodic usage/heartbeat upload.
+        // No-ops gracefully before pairing or Firebase setup.
+        FirebaseSync.startPolicyListener(this)
+        FirebaseSync.uploadNow(this)
+        SyncWorker.schedule(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        FirebaseSync.uploadNow(this)
         return START_STICKY
     }
 
