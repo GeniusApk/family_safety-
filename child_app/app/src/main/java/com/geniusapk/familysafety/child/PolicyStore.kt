@@ -1,6 +1,7 @@
 package com.geniusapk.familysafety.child
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Persists the latest policy on-device for offline enforcement. */
@@ -27,13 +28,38 @@ object PolicyStore {
             Policy(
                 version = obj.optLong("version"),
                 appLimitsMinutes = limits,
-                blockedApps = obj.optJSONArray("blockedApps")?.let { arr ->
-                    (0 until arr.length()).map { arr.optString(it) }.toSet()
-                } ?: emptySet(),
+                blockedApps = obj.optJSONArray("blockedApps").toStringSet(),
+                alwaysAllowedApps = obj.optJSONArray("alwaysAllowedApps")
+                    .toStringSet()
+                    .ifEmpty { Policy().alwaysAllowedApps },
+                downtime = obj.optJSONArray("downtime").toDowntimeWindows(),
                 instantBlock = obj.optBoolean("instantBlock")
             )
         } catch (e: Exception) {
             Policy()
+        }
+    }
+
+    private fun JSONArray?.toStringSet(): Set<String> {
+        if (this == null) return emptySet()
+        return (0 until length()).map { optString(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    private fun JSONArray?.toDowntimeWindows(): List<DowntimeWindow> {
+        if (this == null) return emptyList()
+        return (0 until length()).mapNotNull { i ->
+            val window = optJSONObject(i) ?: return@mapNotNull null
+            val days = window.optJSONArray("daysOfWeek")?.let { arr ->
+                (0 until arr.length()).map { arr.optInt(it) }.toSet()
+            } ?: emptySet()
+            DowntimeWindow(
+                name = window.optString("name", "Downtime"),
+                daysOfWeek = days,
+                startMinuteOfDay = window.optInt("startMinuteOfDay"),
+                endMinuteOfDay = window.optInt("endMinuteOfDay")
+            )
         }
     }
 }
