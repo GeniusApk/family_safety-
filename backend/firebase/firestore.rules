@@ -12,73 +12,135 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == request.auth.uid;
     }
 
-    // Families: only the owning parent can read/write.
+    // Child devices sign in with a custom token minted by the
+    // redeemPairingCode Cloud Function. Claims: role, familyId, childId,
+    // deviceId. A child token can only ever touch its own child's data.
+    function isChildDevice() {
+      return signedIn() && request.auth.token.role == 'child';
+    }
+
+    function isOwnChild(childId) {
+      return isChildDevice() && request.auth.token.childId == childId;
+    }
+
+    // Families: only the owning parent.
     match /families/{familyId} {
-      allow read, write: if signedIn()
-        && (resource == null || resource.data.ownerUid == request.auth.uid);
+      allow read, delete: if signedIn()
+        && resource.data.ownerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
+      // Owner can update (e.g. parentFcmTokens) but never transfer ownership.
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid;
 
       match /children/{childId} {
-        allow read, write: if isFamilyOwner(familyId);
+        allow read: if isFamilyOwner(familyId) || isOwnChild(childId);
+        allow create, delete: if isFamilyOwner(familyId);
+        // pairedDeviceId is set by the pairing function only; the parent
+        // edits profile fields, the function binds the device.
+        allow update: if isFamilyOwner(familyId)
+          && request.resource.data.get('pairedDeviceId', null)
+             == resource.data.get('pairedDeviceId', null);
       }
     }
 
-    // Devices: parent reads own family devices; child device updates itself.
-    // Child device auth uses a custom token with familyId + deviceId claims.
+    // Devices: created by the pairing function. The device itself may update
+    // only heartbeat fields; the parent reads and can delete (unpair).
     match /devices/{deviceId} {
       allow read: if signedIn()
         && (isFamilyOwner(resource.data.familyId)
-            || request.auth.token.deviceId == deviceId);
-      allow create: if signedIn();
-      allow update: if signedIn()
-        && (isFamilyOwner(resource.data.familyId)
-            || request.auth.token.deviceId == deviceId);
+            || (isChildDevice() && request.auth.token.deviceId == deviceId));
+      allow create: if false; // pairing function (Admin SDK) only
+      allow update: if isChildDevice()
+        && request.auth.token.deviceId == deviceId
+        && request.resource.data.familyId == resource.data.familyId
+        && request.resource.data.childId == resource.data.childId
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['batteryPercent', 'lastSeenAt', 'permissionHealth',
+                       'fcmToken', 'appVersion', 'model', 'androidVersion']);
       allow delete: if signedIn() && isFamilyOwner(resource.data.familyId);
     }
 
-    // Policies: parent writes, paired child device reads.
+    // Policies: written only through the validated setPolicy function.
+    // Parent reads own family policy; paired child device reads its own.
     match /policies/{childId} {
-      allow read: if signedIn();
-      allow write: if signedIn()
-        && isFamilyOwner(request.resource.data.familyId);
+      allow read: if signedIn()
+        && (isFamilyOwner(resource.data.familyId) || isOwnChild(childId));
+      allow write: if false; // setPolicy function (Admin SDK) only
     }
 
-    // Daily usage: child device writes, parent reads.
+    // Daily usage: child device writes its own, parent reads.
+    // Doc id format: {childId}_{yyyy-MM-dd}
     match /usageDaily/{docId} {
       allow read: if signedIn() && isFamilyOwner(resource.data.familyId);
-      allow create, update: if signedIn()
-        && request.auth.token.childId == request.resource.data.childId;
+      allow create, update: if isOwnChild(request.resource.data.childId)
+        && request.auth.token.familyId == request.resource.data.familyId
+        && docId == request.resource.data.childId + '_' + request.resource.data.date
+        && request.resource.data.totalMinutes is int
+        && request.resource.data.totalMinutes >= 0
+        && request.resource.data.totalMinutes <= 1440;
+      allow delete: if false;
     }
 
-    // Locations: child writes points, parent reads. Auto-deleted after 30 days.
+    // Locations: child writes its own points, parent reads. 30-day cleanup
+    // runs in a scheduled Cloud Function.
     match /locations/{childId}/points/{pointId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && request.auth.token.childId == childId;
+      allow read: if signedIn() && isFamilyOwner(resource.data.familyId);
+      allow create: if isOwnChild(childId)
+        && request.auth.token.familyId == request.resource.data.familyId;
       allow update, delete: if false;
     }
 
-    // Geofences: parent manages.
+    // Geofences: parent manages; child device reads its own for checks.
     match /geofences/{childId}/places/{placeId} {
-      allow read: if signedIn();
-      allow write: if signedIn()
+      allow read: if signedIn()
+        && (isFamilyOwner(resource.data.familyId) || isOwnChild(childId));
+      allow create, update: if signedIn()
         && isFamilyOwner(request.resource.data.familyId);
+      allow delete: if signedIn() && isFamilyOwner(resource.data.familyId);
     }
 
-    // Alerts: child/system creates, parent reads and marks read.
+    // Alerts: child device or parent creates, parent reads/marks read.
     match /alerts/{familyId}/items/{alertId} {
-      allow read, update: if isFamilyOwner(familyId);
+      allow read: if isFamilyOwner(familyId);
       allow create: if signedIn()
-        && (isFamilyOwner(familyId) || request.auth.token.familyId == familyId);
+        && (isFamilyOwner(familyId)
+            || (isChildDevice() && request.auth.token.familyId == familyId))
+        && request.resource.data.type in [
+             'new_app', 'app_removed', 'permission_off', 'geofence_enter',
+             'geofence_exit', 'low_battery', 'sos', 'limit_reached', 'info'
+           ];
+      // Parent may only flip the read flag.
+      allow update: if isFamilyOwner(familyId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['read']);
       allow delete: if isFamilyOwner(familyId);
     }
 
-    // Live check-in sessions (Phase 5): family members only.
+    // Pairing codes and rate-limit records: server only, never client-readable.
+    match /pairingCodes/{codeId} {
+      allow read, write: if false;
+    }
+    match /pairingAttempts/{attemptId} {
+      allow read, write: if false;
+    }
+
+    // Live check-in sessions (Phase 5, transparent/consent-based only):
+    // family owner or the paired child device of that family.
     match /sessions/{sessionId} {
       allow read, write: if signedIn()
         && (isFamilyOwner(resource.data.familyId)
-            || request.auth.token.familyId == resource.data.familyId);
+            || (isChildDevice()
+                && request.auth.token.familyId == resource.data.familyId));
 
       match /signaling/{docId} {
-        allow read, write: if signedIn();
+        allow read, write: if signedIn()
+          && (isFamilyOwner(
+                get(/databases/$(database)/documents/sessions/$(sessionId)).data.familyId)
+              || (isChildDevice()
+                  && request.auth.token.familyId
+                     == get(/databases/$(database)/documents/sessions/$(sessionId)).data.familyId));
       }
     }
   }
