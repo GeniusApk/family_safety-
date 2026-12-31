@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
 import 'phase2_screens.dart';
+import 'phase3_screens.dart';
 
 /// Family Safety — parent app.
 ///
@@ -16,6 +17,8 @@ import 'phase2_screens.dart';
 /// through the setPolicy Cloud Function.
 /// Phase 2 (phase2_screens.dart): live location + today's route, home/school
 /// places, filterable alerts, weekly report.
+/// Phase 3 (phase3_screens.dart): onboarding/transparency, child-phone OEM
+/// setup help, pilot feedback. Version 0.3.0 pilot.
 ///
 /// If Firebase is not configured yet (no google-services.json), the app
 /// shows a setup-needed screen instead of crashing. See
@@ -199,6 +202,17 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Text(_busy
                   ? 'Please wait…'
                   : (_isSignup ? 'Sign up' : 'Login')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const OnboardingScreen(),
+                ),
+              ),
+              child: const Text(
+                'Pehle samjhein ye app kya karta hai / How it works',
+              ),
             ),
             TextButton(
               onPressed: _busy
@@ -406,6 +420,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: const Text('Family Safety'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Child phone setup help',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const OemHelpScreen()),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.rate_review_outlined),
+            tooltip: 'Pilot feedback',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FeedbackScreen(familyId: widget.familyId),
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.logout_outlined),
             tooltip: 'Logout',
