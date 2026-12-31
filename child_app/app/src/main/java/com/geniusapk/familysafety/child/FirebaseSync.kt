@@ -74,7 +74,7 @@ object FirebaseSync {
                 .call(payload)
                 .addOnSuccessListener { result ->
                     @Suppress("UNCHECKED_CAST")
-                    val data = result.data as? Map<String, Any?>
+                    val data = result.getData() as? Map<String, Any?>
                     val customToken = data?.get("customToken") as? String
                     val familyId = data?.get("familyId") as? String
                     val childId = data?.get("childId") as? String
