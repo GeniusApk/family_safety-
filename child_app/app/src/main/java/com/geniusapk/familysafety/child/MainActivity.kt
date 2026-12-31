@@ -25,13 +25,19 @@ import androidx.core.content.ContextCompat
 class MainActivity : Activity() {
 
     private var pairingStatus: String? = null
+    private var showDisclosure = false
+    private var showGuide = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, ProtectionService::class.java)
-        )
+        // Protection (and its persistent notification) starts only after
+        // the prominent disclosure has been accepted.
+        if (ConsentStore.hasConsented(this)) {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, ProtectionService::class.java)
+            )
+        }
         render()
     }
 
@@ -41,6 +47,14 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        if (!ConsentStore.hasConsented(this) || showDisclosure) {
+            renderDisclosure()
+            return
+        }
+        if (showGuide) {
+            renderGuide()
+            return
+        }
         val health = PermissionHealth.check(this)
         val paired = DeviceIdentity.isPaired(this)
         val firebaseReady = FirebaseSync.isConfigured(this)
@@ -74,6 +88,24 @@ class MainActivity : Activity() {
                 "This app applies parent-set app limits, study time and " +
                 "location sharing. It always stays visible with a notification."
         )
+
+        if (!health.allOk) {
+            addText(
+                "⚠ Kuch setup baki hai — neeche wale steps poore karo, " +
+                    "warna limits/location sahi kaam nahi karenge.\n" +
+                    "Some setup is incomplete — finish the steps below or " +
+                    "limits/location will not work properly.",
+                16f, bold = true
+            )
+        }
+        addButton("Parent kya dekh sakta hai / What parents can see") {
+            showDisclosure = true
+            render()
+        }
+        addButton("Setup checklist + phone guide / ${OemGuide.currentGuide().brand}") {
+            showGuide = true
+            render()
+        }
 
         addText("Pairing / Parent se connect", 20f, bold = true)
         when {
@@ -231,6 +263,111 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT
         )
         layout.gravity = Gravity.TOP
+        setContentView(scroll)
+    }
+
+
+    /** Prominent disclosure; also re-viewable after consent. */
+    private fun renderDisclosure() {
+        val alreadyConsented = ConsentStore.hasConsented(this)
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(56, 56, 56, 56)
+        }
+        fun addText(text: String, size: Float = 16f, bold: Boolean = false) {
+            layout.addView(TextView(this).apply {
+                this.text = text
+                textSize = size
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, 12, 0, 12)
+            })
+        }
+        addText(DisclosureText.TITLE, 24f, bold = true)
+        addText(DisclosureText.INTRO)
+        addText(DisclosureText.PARENT_CAN_SEE_TITLE, 19f, bold = true)
+        addText(DisclosureText.PARENT_CAN_SEE)
+        addText(DisclosureText.NEVER_TITLE, 19f, bold = true)
+        addText(DisclosureText.NEVER)
+        addText(DisclosureText.STOP_TITLE, 19f, bold = true)
+        addText(DisclosureText.STOP)
+        layout.addView(Button(this).apply {
+            text = if (alreadyConsented) {
+                DisclosureText.BACK_BUTTON
+            } else {
+                DisclosureText.CONSENT_BUTTON
+            }
+            setOnClickListener {
+                if (!alreadyConsented) {
+                    ConsentStore.recordConsent(this@MainActivity)
+                    ContextCompat.startForegroundService(
+                        this@MainActivity,
+                        Intent(this@MainActivity, ProtectionService::class.java)
+                    )
+                }
+                showDisclosure = false
+                render()
+            }
+        })
+        val scroll = ScrollView(this).apply { addView(layout) }
+        setContentView(scroll)
+    }
+
+    /** Setup checklist with live ticks + brand-specific OEM steps. */
+    private fun renderGuide() {
+        val health = PermissionHealth.check(this)
+        val guide = OemGuide.currentGuide()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(56, 56, 56, 56)
+        }
+        fun addText(text: String, size: Float = 16f, bold: Boolean = false) {
+            layout.addView(TextView(this).apply {
+                this.text = text
+                textSize = size
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, 12, 0, 12)
+            })
+        }
+        fun addButton(label: String, action: () -> Unit) {
+            layout.addView(Button(this).apply {
+                text = label
+                setOnClickListener { action() }
+            })
+        }
+        fun tick(ok: Boolean) = if (ok) "✓" else "✗"
+
+        addText("Setup checklist", 24f, bold = true)
+        addText("${tick(health.usageAccess)} Usage access")
+        addText("${tick(health.accessibility)} Accessibility (app detection)")
+        addText("${tick(health.overlay)} Display over other apps")
+        addText("${tick(health.location)} Location")
+        addText("${tick(health.backgroundLocation)} Background location (Allow all the time)")
+        addText("${tick(health.notifications)} Notifications")
+        addText("${tick(health.batteryExemption)} Battery exemption")
+        addText(
+            "Phone guide: ${guide.brand}\n" +
+                "Kuch phones background apps band kar dete hain, isliye " +
+                "ye steps zaroori hain. / Some phones kill background " +
+                "apps, so these steps are important.",
+            19f, bold = true
+        )
+        guide.steps.forEachIndexed { index, step ->
+            addText("${index + 1}. $step")
+        }
+        addButton("Autostart settings kholo / Open autostart settings") {
+            OemGuide.openAutostart(this)
+        }
+        addButton("Battery settings kholo / Open battery settings") {
+            OemGuide.openBatterySettings(this)
+        }
+        addButton("App settings kholo / Open app settings") {
+            OemGuide.openAppSettings(this)
+        }
+        addButton(DisclosureText.BACK_BUTTON) {
+            showGuide = false
+            render()
+        }
+        val scroll = ScrollView(this).apply { addView(layout) }
         setContentView(scroll)
     }
 
