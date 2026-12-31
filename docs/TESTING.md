@@ -31,3 +31,17 @@
 - [ ] Camera/mic indicators visible on child phone
 - [ ] Session auto-stops at time limit
 - [ ] Wrong credentials rejected, expired credentials refreshed
+
+## Phase 3 — disclosure, OEM guides, pilot readiness
+
+- [ ] Fresh install: disclosure shows BEFORE any permission request
+- [ ] Consent tap required; pairing/permissions unreachable before it
+- [ ] "What parents can see" re-opens disclosure after consent
+- [ ] Setup checklist ticks update live as permissions are granted
+- [ ] OEM guide matches phone brand; autostart/battery buttons open
+      a settings screen (or app-settings fallback), never crash
+- [ ] Health banner + notification show repair state when a
+      permission is turned off; tapping notification opens the app
+- [ ] Parent: onboarding opens from login; OEM help + feedback screens
+      open from dashboard; feedback writes to Firestore `feedback`
+- [ ] Version shows 0.3.0 in both apps
