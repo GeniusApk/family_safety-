@@ -5,6 +5,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
+import 'phase2_screens.dart';
+
 /// Family Safety — parent app.
 ///
 /// Phase 1: email/password login, family + child profiles, 6-digit pairing
@@ -12,6 +14,8 @@ import 'package:flutter/material.dart';
 /// battery, last location, permission health, alerts) and validated policy
 /// writes (app limits, blocked/always-allowed, downtime, instant block)
 /// through the setPolicy Cloud Function.
+/// Phase 2 (phase2_screens.dart): live location + today's route, home/school
+/// places, filterable alerts, weekly report.
 ///
 /// If Firebase is not configured yet (no google-services.json), the app
 /// shows a setup-needed screen instead of crashing. See
@@ -591,7 +595,7 @@ class ChildCard extends StatelessWidget {
                   final docs = snapshot.data?.docs ?? [];
                   if (docs.isEmpty) {
                     return _row(Icons.location_on_outlined,
-                        'Location: no data yet (Phase 2)');
+                        'Location: no data yet / abhi nahi aayi');
                   }
                   final point = docs.first.data();
                   return _row(
@@ -638,6 +642,50 @@ class ChildCard extends StatelessWidget {
                         ),
                         icon: const Icon(Icons.bedtime_outlined),
                         label: const Text('Downtime'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => LocationScreen(
+                              familyId: familyId,
+                              childId: childId,
+                              childName: name,
+                              deviceId: deviceId,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.location_on_outlined),
+                        label: const Text('Location'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => GeofencesScreen(
+                              familyId: familyId,
+                              childId: childId,
+                              childName: name,
+                              deviceId: deviceId,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.home_work_outlined),
+                        label: const Text('Places'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => WeeklyReportScreen(
+                              familyId: familyId,
+                              childId: childId,
+                              childName: name,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.summarize_outlined),
+                        label: const Text('Weekly Report'),
                       ),
                       FilledButton.icon(
                         onPressed: () =>
@@ -776,9 +824,23 @@ class AlertsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Recent alerts',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Recent alerts',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AlertsScreen(familyId: familyId),
+                    ),
+                  ),
+                  child: const Text('Sab dekhein / View all'),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -797,9 +859,25 @@ class AlertsCard extends StatelessWidget {
                     for (final doc in docs)
                       ListTile(
                         dense: true,
-                        leading: const Icon(Icons.notifications_outlined),
+                        tileColor: doc.data()['type'] == 'sos'
+                            ? Theme.of(context).colorScheme.errorContainer
+                            : null,
+                        leading: Icon(
+                          doc.data()['type'] == 'sos'
+                              ? Icons.sos_outlined
+                              : Icons.notifications_outlined,
+                          color: doc.data()['type'] == 'sos'
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                         title: Text(
-                            (doc.data()['message'] as String?) ?? 'Alert'),
+                          (doc.data()['message'] as String?) ?? 'Alert',
+                          style: TextStyle(
+                            fontWeight: doc.data()['type'] == 'sos'
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
                         subtitle: Text(
                             _timeAgo(doc.data()['createdAt'] as Timestamp?)),
                       ),
