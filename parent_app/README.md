@@ -1,6 +1,13 @@
 # Family Safety — Parent App (Flutter)
 
-Phase 0 scaffold with dashboard UI and sample data.
+Phase 1: email/password login, family + child profiles, 6-digit pairing
+code, live Firestore dashboard (screen time, top apps, battery, last
+location, permission health, alerts), app limits / blocked /
+always-allowed, downtime schedules and Instant Block — all policy writes go
+through the validated `setPolicy` Cloud Function.
+
+If Firebase is not configured, the app shows a setup-needed screen instead
+of crashing.
 
 ## First run
 
@@ -9,14 +16,32 @@ Platform folders are not generated yet. From this folder run:
 ```bash
 flutter create --platforms=android --project-name family_safety_parent .
 flutter pub get
+```
+
+Note: `flutter create .` may regenerate `lib/main.dart` and `pubspec.yaml`.
+If it does, restore them from git:
+
+```bash
+git checkout -- lib/main.dart pubspec.yaml
+flutter pub get
+```
+
+Then:
+
+1. In `android/app/build.gradle`, set
+   `applicationId = "com.geniusapk.familysafety.parent"`.
+2. Follow `../docs/FIREBASE_SETUP.md` to create the Firebase project, add
+   this Android app and place `google-services.json` in `android/app/`
+   (gitignored — never commit service-account keys).
+3. Add the Google services Gradle plugin as described in the setup doc.
+4. Run:
+
+```bash
 flutter run
 ```
 
-Note: `flutter create .` may regenerate `lib/main.dart`. If it does, restore
-it from git: `git checkout -- lib/main.dart`.
+## Flow to test
 
-## Next steps
-
-1. Create the Firebase project and run `flutterfire configure`.
-2. Uncomment Firebase dependencies in `pubspec.yaml`.
-3. Replace sample data in `lib/main.dart` with Firestore streams.
+Sign up → create family → Add child → Pair phone (6-digit code) → enter the
+code in the child app → dashboard shows usage/battery/permission health →
+set an app limit or Instant Block and watch the child phone react.
