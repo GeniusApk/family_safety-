@@ -37,13 +37,26 @@
 - [x] SOS button with location + battery (child confirms first)
 - [x] Weekly report (Monday 8am IST function + parent screen with
       client-side fallback)
-- [ ] Compile Phase 2 locally, fix build errors (Antigravity)
+- [x] Compile Phase 2 locally (both apps passed, no fixes needed, 2026-12-31)
 - [ ] End-to-end test: school geofence push within 2 minutes
       (Xiaomi + Samsung) after Firebase setup
+
+## Phase 3
+
+- [x] Child prominent disclosure + consent before permissions,
+      re-viewable "What parents can see"
+- [x] OEM guides (child in-app auto-detect, parent help, docs/OEM_GUIDES.md)
+- [x] Setup checklist + health banner/persistent-notification repair state
+- [x] Parent onboarding + pilot feedback (write-only `feedback` rules)
+- [x] Privacy policy draft, Play Store pack, pilot plan docs
+- [x] Version 0.3.0 both apps
+- [ ] Compile Phase 3 locally (Antigravity) — Aakib
+- [ ] Host privacy policy + paste URL into phase3_screens.dart — Aakib
+- [ ] Recruit 10–20 pilot families, run 14-day pilot — Aakib
+- [ ] Play Console: listing, Data safety, declarations, demo video
 
 ## Later
 
 - [ ] Website filtering (local VPN DNS)
 - [ ] Exam/Study mode templates
 - [ ] Live check-in with WebRTC + Cloudflare TURN
-- [ ] Play Store submission pack
