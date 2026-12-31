@@ -14,7 +14,8 @@ import androidx.core.app.NotificationCompat
  * The persistent notification is a Play policy requirement for
  * monitoring apps and a trust feature for the child.
  *
- * Phase 2 adds balanced-power location updates and geofence checks here.
+ * Phase 2: also runs balanced-power location updates and geofence
+ * registration; the notification text discloses location sharing.
  */
 class ProtectionService : Service() {
 
@@ -26,12 +27,20 @@ class ProtectionService : Service() {
         // No-ops gracefully before pairing or Firebase setup.
         FirebaseSync.startPolicyListener(this)
         FirebaseSync.uploadNow(this)
+        LocationSync.start(this)
+        GeofenceManager.start(this)
         SyncWorker.schedule(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         FirebaseSync.uploadNow(this)
+        LocationSync.start(this)
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        LocationSync.stop(this)
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
