@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.FamilySafetyChild" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>
