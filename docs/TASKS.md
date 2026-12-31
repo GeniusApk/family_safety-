@@ -24,16 +24,22 @@
       offline enforcement from local PolicyStore
 - [x] Overlay block screen
 - [x] Parent dashboard with real Firestore data + empty states
-- [ ] Compile both apps locally, fix first build errors
+- [x] Compile both apps locally (child assembleDebug, parent analyze/test/
+      apk all passed 2026-12-31; fixes pushed by Aakib in 3c7390a0)
 - [ ] End-to-end test: pair two phones, 30-min limit blocks offline
 
 ## Phase 2
 
-- [ ] Location service and route history
-- [ ] Geofences and alerts
-- [ ] New app / permission / battery alerts
-- [ ] SOS
-- [ ] Weekly report
+- [x] Location service (balanced-power ~5 min/100 m) and today's route
+      history, 30-day auto-delete, parent refresh via FCM
+- [x] Geofences (home/school/other, 100–1000 m) with enter/exit alerts
+- [x] New app / app removed / permission-off / low-battery alerts
+- [x] SOS button with location + battery (child confirms first)
+- [x] Weekly report (Monday 8am IST function + parent screen with
+      client-side fallback)
+- [ ] Compile Phase 2 locally, fix build errors (Antigravity)
+- [ ] End-to-end test: school geofence push within 2 minutes
+      (Xiaomi + Samsung) after Firebase setup
 
 ## Later
 
