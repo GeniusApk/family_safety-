@@ -1,0 +1,8 @@
+name = "family-safety-turn"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Secrets (set with `wrangler secret put`, never commit values):
+#   TURN_KEY_ID
+#   TURN_KEY_API_TOKEN
+#   TEST_TOKEN
