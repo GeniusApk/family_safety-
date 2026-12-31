@@ -391,16 +391,22 @@ exports.cleanupOldLocations = onSchedule("every 24 hours", async () => {
   const cutoff = admin.firestore.Timestamp.fromMillis(
     Date.now() - 30 * 24 * 60 * 60 * 1000
   );
-  const snapshot = await db
-    .collectionGroup("points")
-    .where("recordedAt", "<", cutoff)
-    .limit(500)
-    .get();
-
-  const batch = db.batch();
-  snapshot.docs.forEach((doc) => batch.delete(doc.ref));
-  await batch.commit();
-  console.log(`Deleted ${snapshot.size} old location points`);
+  let deleted = 0;
+  // Loop in batches so a backlog bigger than 500 still clears.
+  for (;;) {
+    const snapshot = await db
+      .collectionGroup("points")
+      .where("recordedAt", "<", cutoff)
+      .limit(500)
+      .get();
+    if (snapshot.empty) break;
+    const batch = db.batch();
+    snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+    deleted += snapshot.size;
+    if (snapshot.size < 500) break;
+  }
+  console.log(`Deleted ${deleted} old location points`);
 });
 
 /** Delete expired pairing codes and stale pairing-attempt records daily. */
@@ -434,13 +440,30 @@ exports.notifyParentOnAlert = onDocumentCreated(
     const tokens = familySnap.data()?.parentFcmTokens || [];
     if (tokens.length === 0) return;
 
+    const titles = {
+      sos: "SOS — madad chahiye / SOS — help needed",
+      geofence_enter: "Ghar/school pahuncha / Arrived at a place",
+      geofence_exit: "Ghar/school se nikla / Left a place",
+      new_app: "Naya app install hua / New app installed",
+      app_removed: "App hataya gaya / App removed",
+      permission_off: "Permission band ho gayi / Permission turned off",
+      low_battery: "Battery kam hai / Low battery",
+      limit_reached: "App limit poori / App limit reached",
+      info: "Family Safety alert",
+    };
     const response = await admin.messaging().sendEachForMulticast({
       tokens,
       notification: {
-        title: "Family Safety alert",
+        title: titles[alert.type] || "Family Safety alert",
         body: alert.message || "New alert from your child's phone",
       },
       data: { type: alert.type || "info", childId: alert.childId || "" },
+      android: {
+        priority: alert.type === "sos" ? "high" : "normal",
+        notification: {
+          channelId: alert.type === "sos" ? "sos_alerts" : "family_alerts",
+        },
+      },
     });
 
     // Prune tokens FCM says are dead so the list does not grow forever.
@@ -456,5 +479,131 @@ exports.notifyParentOnAlert = onDocumentCreated(
         parentFcmTokens: FieldValue.arrayRemove(...deadTokens),
       });
     }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Phase 2: parent asks the child phone for a fresh location fix
+// ---------------------------------------------------------------------------
+
+/**
+ * Callable: requestLocationRefresh({ familyId, childId })
+ * Sends a silent FCM data wake (type=location_refresh); the child app
+ * uploads one fresh point. Location sharing is disclosed on the child
+ * phone (UI + persistent notification).
+ */
+exports.requestLocationRefresh = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Parent must be signed in.");
+  }
+  const { familyId, childId } = request.data || {};
+  if (!familyId || !childId) {
+    throw new HttpsError("invalid-argument", "familyId and childId are required.");
+  }
+  await requireFamilyOwner(request.auth.uid, familyId);
+
+  const childSnap = await db.doc(`families/${familyId}/children/${childId}`).get();
+  const deviceId = childSnap.data()?.pairedDeviceId;
+  if (!deviceId) {
+    throw new HttpsError("failed-precondition", "Child phone is not paired yet.");
+  }
+  const deviceSnap = await db.doc(`devices/${deviceId}`).get();
+  const fcmToken = deviceSnap.data()?.fcmToken;
+  if (!fcmToken) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Child phone has not synced yet; location will update on its next sync."
+    );
+  }
+  await admin.messaging().send({
+    token: fcmToken,
+    data: { type: "location_refresh", childId },
+    android: { priority: "high" },
+  });
+  return { sent: true };
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2: weekly report (Monday 8am Asia/Kolkata)
+// ---------------------------------------------------------------------------
+
+function dateKey(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Aggregate the last 7 days of usageDaily per child into
+ * weeklyReports/{childId}_{weekStartDate} and push a summary to the parent.
+ * The parent app also computes the same view client-side as a fallback.
+ */
+exports.weeklyReport = onSchedule(
+  { schedule: "0 8 * * 1", timeZone: "Asia/Kolkata" },
+  async () => {
+    const today = new Date();
+    const days = [];
+    for (let i = 7; i >= 1; i--) {
+      const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+      days.push(dateKey(d));
+    }
+    const weekStart = days[0];
+    const weekEnd = days[days.length - 1];
+
+    const families = await db.collection("families").get();
+    for (const family of families.docs) {
+      const children = await family.ref.collection("children").get();
+      for (const child of children.docs) {
+        let totalMinutes = 0;
+        let activeDays = 0;
+        const appTotals = {};
+        for (const day of days) {
+          const snap = await db.doc(`usageDaily/${child.id}_${day}`).get();
+          if (!snap.exists) continue;
+          const data = snap.data();
+          totalMinutes += data.totalMinutes || 0;
+          if ((data.totalMinutes || 0) > 0) activeDays++;
+          for (const [pkg, minutes] of Object.entries(data.apps || {})) {
+            appTotals[pkg] = (appTotals[pkg] || 0) + (minutes || 0);
+          }
+        }
+        const topApps = Object.entries(appTotals)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([packageName, minutes]) => ({ packageName, minutes }));
+
+        await db.doc(`weeklyReports/${child.id}_${weekStart}`).set({
+          familyId: family.id,
+          childId: child.id,
+          childName: child.data().name || "Child",
+          weekStart,
+          weekEnd,
+          totalMinutes,
+          dailyAverageMinutes: Math.round(totalMinutes / 7),
+          activeDays,
+          topApps,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+
+        const tokens = family.data().parentFcmTokens || [];
+        if (tokens.length > 0) {
+          const hours = Math.floor(totalMinutes / 60);
+          const mins = totalMinutes % 60;
+          try {
+            await admin.messaging().sendEachForMulticast({
+              tokens,
+              notification: {
+                title: "Weekly report / Hafta report taiyaar hai",
+                body:
+                  `${child.data().name || "Child"}: ${hours}h ${mins}m screen time ` +
+                  "is hafte. App me poori report dekhein.",
+              },
+              data: { type: "weekly_report", childId: child.id },
+            });
+          } catch (error) {
+            console.warn("Weekly report push failed:", error.message);
+          }
+        }
+      }
+    }
+    console.log(`Weekly reports written for ${weekStart}..${weekEnd}`);
   }
 );
