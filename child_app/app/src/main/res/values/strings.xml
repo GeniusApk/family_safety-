@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">Family Safety Child</string>
     <string name="accessibility_service_label">Family Safety app detection</string>
-    <string name="accessibility_service_description">Detects which app is open so parent-set app limits and downtime can be applied. It does not read messages or screen content.</string>
+    <!-- Shown in Android Accessibility settings and used for the Play
+         Accessibility API declaration. Must stay accurate: window-state
+         events only, no content reading. -->
+    <string name="accessibility_service_description">Family Safety (parental control): detects only which app is in the foreground so parent-set app limits, downtime and blocking can be applied. It cannot read messages, chats, passwords or any screen content (canRetrieveWindowContent is false).</string>
 </resources>
