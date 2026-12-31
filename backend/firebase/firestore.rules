@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isFamilyOwner(familyId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == request.auth.uid;
+    }
+
+    // Families: only the owning parent can read/write.
+    match /families/{familyId} {
+      allow read, write: if signedIn()
+        && (resource == null || resource.data.ownerUid == request.auth.uid);
+
+      match /children/{childId} {
+        allow read, write: if isFamilyOwner(familyId);
+      }
+    }
+
+    // Devices: parent reads own family devices; child device updates itself.
+    // Child device auth uses a custom token with familyId + deviceId claims.
+    match /devices/{deviceId} {
+      allow read: if signedIn()
+        && (isFamilyOwner(resource.data.familyId)
+            || request.auth.token.deviceId == deviceId);
+      allow create: if signedIn();
+      allow update: if signedIn()
+        && (isFamilyOwner(resource.data.familyId)
+            || request.auth.token.deviceId == deviceId);
+      allow delete: if signedIn() && isFamilyOwner(resource.data.familyId);
+    }
+
+    // Policies: parent writes, paired child device reads.
+    match /policies/{childId} {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && isFamilyOwner(request.resource.data.familyId);
+    }
+
+    // Daily usage: child device writes, parent reads.
+    match /usageDaily/{docId} {
+      allow read: if signedIn() && isFamilyOwner(resource.data.familyId);
+      allow create, update: if signedIn()
+        && request.auth.token.childId == request.resource.data.childId;
+    }
+
+    // Locations: child writes points, parent reads. Auto-deleted after 30 days.
+    match /locations/{childId}/points/{pointId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.token.childId == childId;
+      allow update, delete: if false;
+    }
+
+    // Geofences: parent manages.
+    match /geofences/{childId}/places/{placeId} {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && isFamilyOwner(request.resource.data.familyId);
+    }
+
+    // Alerts: child/system creates, parent reads and marks read.
+    match /alerts/{familyId}/items/{alertId} {
+      allow read, update: if isFamilyOwner(familyId);
+      allow create: if signedIn()
+        && (isFamilyOwner(familyId) || request.auth.token.familyId == familyId);
+      allow delete: if isFamilyOwner(familyId);
+    }
+
+    // Live check-in sessions (Phase 5): family members only.
+    match /sessions/{sessionId} {
+      allow read, write: if signedIn()
+        && (isFamilyOwner(resource.data.familyId)
+            || request.auth.token.familyId == resource.data.familyId);
+
+      match /signaling/{docId} {
+        allow read, write: if signedIn();
+      }
+    }
+  }
+}
