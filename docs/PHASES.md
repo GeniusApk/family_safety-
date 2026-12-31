@@ -27,16 +27,17 @@
 Acceptance: parent sets a 30-minute limit for a game; child phone blocks it
 offline after the limit, and the report shows correct usage.
 
-## Phase 2 — Location and alerts (weeks 5–6)
+## Phase 2 — Location and alerts (weeks 5–6) — code done, testing pending
 
-- Live location with balanced-power updates
-- Route history for today, auto-delete after 30 days
-- Home/school geofences with enter/exit alerts
-- New app installed / removed alerts
-- Permission turned off alerts
-- Low battery alerts
-- SOS button with location
-- Weekly report for parents
+- [x] Live location with balanced-power updates (~5 min / 100 m)
+- [x] Route history for today, auto-delete after 30 days
+- [x] Home/school geofences with enter/exit alerts
+- [x] New app installed / removed alerts
+- [x] Permission turned off alerts
+- [x] Low battery alerts (<=15%, max once per 6 hours)
+- [x] SOS button with location + battery
+- [x] Weekly report for parents (Monday 8am IST)
+- [ ] Local compile + two-phone test after Firebase setup
 
 Acceptance: child enters school geofence, parent gets push within 2 minutes
 on a Xiaomi and a Samsung phone.
