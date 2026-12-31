@@ -27,6 +27,8 @@ import java.util.Locale
  * - Policy: Firestore listener on policies/{childId} saves every version
  *   into PolicyStore so enforcement keeps working offline.
  * - Upload: today's per-app usage, battery and permission health heartbeat.
+ * - Phase 2: permission-off + low-battery alerts, SOS with location;
+ *   location points live in LocationSync, places in GeofenceManager.
  *
  * Everything is visible to the child: persistent notification, no content
  * reading, no hidden mode. If google-services.json is missing, every entry
@@ -34,6 +36,7 @@ import java.util.Locale
  */
 object FirebaseSync {
     private const val TAG = "FirebaseSync"
+    private const val PREFS = "family_safety_sync"
     private var policyListener: ListenerRegistration? = null
 
     /** True when Firebase config exists and the SDK initialized. */
@@ -93,6 +96,8 @@ object FirebaseSync {
                             )
                             startPolicyListener(context)
                             uploadNow(context)
+                            LocationSync.start(context)
+                            GeofenceManager.start(context)
                             onResult(true, "Paired! Ab ye phone parent se connected hai.")
                         }
                         .addOnFailureListener { e ->
@@ -179,9 +184,13 @@ object FirebaseSync {
                 Log.w(TAG, "Usage upload failed: ${e.message}")
             }
 
+        val health = PermissionHealth.check(context)
+        checkPermissionTransitions(context, health)
+        checkLowBattery(context)
+
         val heartbeat = mutableMapOf<String, Any?>(
             "batteryPercent" to batteryPercent(context),
-            "permissionHealth" to PermissionHealth.check(context).toMap(),
+            "permissionHealth" to health.toMap(),
             "appVersion" to appVersion(context),
             "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
             "androidVersion" to Build.VERSION.RELEASE,
@@ -195,6 +204,105 @@ object FirebaseSync {
             .addOnFailureListener {
                 writeHeartbeat(db, identity.deviceId, heartbeat)
             }
+    }
+
+    /**
+     * SOS from the child UI: fresh location fix + SOS alert with battery.
+     * The child taps and confirms first; a visible confirmation is shown.
+     */
+    fun sendSos(context: Context, onResult: (Boolean, String) -> Unit) {
+        if (DeviceIdentity.load(context) == null) {
+            onResult(false, "Pehle parent se pair karo / Pair with your parent first.")
+            return
+        }
+        if (!isConfigured(context)) {
+            onResult(false, "Firebase setup baki hai / Firebase setup is pending.")
+            return
+        }
+        LocationSync.requestSingleUpdate(context) { location ->
+            val battery = batteryPercent(context)
+            AlertWriter.write(
+                context,
+                "sos",
+                "SOS! Bachche ne madad maangi hai" +
+                    (battery?.let { " (battery $it%)" } ?: "") +
+                    " / SOS! Your child asked for help",
+                mapOf(
+                    "lat" to location?.latitude,
+                    "lng" to location?.longitude,
+                    "accuracyMeters" to location?.accuracy?.toDouble(),
+                    "batteryPercent" to battery
+                )
+            )
+            uploadNow(context)
+            onResult(
+                true,
+                if (location != null) {
+                    "SOS bhej diya gaya hai, location ke saath. / SOS sent with your location."
+                } else {
+                    "SOS bhej diya gaya hai (location nahi mila). / SOS sent (no location fix)."
+                }
+            )
+        }
+    }
+
+    /**
+     * Alert the parent when a permission flips ON -> OFF between heartbeats.
+     * First run only records the baseline, so setup does not spam alerts.
+     */
+    private fun checkPermissionTransitions(
+        context: Context,
+        health: PermissionHealth.Health
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val labels = mapOf(
+            "usageAccess" to "Usage access",
+            "accessibility" to "Accessibility (app detection)",
+            "overlay" to "Display over other apps",
+            "location" to "Location",
+            "backgroundLocation" to "Background location",
+            "notifications" to "Notifications"
+        )
+        val current = health.toMap()
+        val editor = prefs.edit()
+        for ((key, label) in labels) {
+            val nowOn = current[key] == true
+            if (prefs.contains("perm_$key")) {
+                val wasOn = prefs.getBoolean("perm_$key", false)
+                if (wasOn && !nowOn) {
+                    AlertWriter.write(
+                        context,
+                        "permission_off",
+                        "$label band kar diya gaya / $label was turned off",
+                        mapOf("permission" to key)
+                    )
+                }
+            }
+            editor.putBoolean("perm_$key", nowOn)
+        }
+        editor.apply()
+    }
+
+    /** Low-battery alert at <=15% while not charging, max once per 6 hours. */
+    private fun checkLowBattery(context: Context) {
+        val percent = batteryPercent(context) ?: return
+        if (percent > 15 || isCharging(context)) return
+        if (!AlertWriter.shouldSend(context, "low_battery", 6 * 60 * 60 * 1000L)) return
+        AlertWriter.write(
+            context,
+            "low_battery",
+            "Battery kam hai: $percent% / Low battery: $percent%",
+            mapOf("batteryPercent" to percent)
+        )
+    }
+
+    private fun isCharging(context: Context): Boolean {
+        val intent = context.registerReceiver(
+            null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        ) ?: return false
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        return status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
     }
 
     /** Save a rotated FCM token so policy wakes keep reaching this phone. */
