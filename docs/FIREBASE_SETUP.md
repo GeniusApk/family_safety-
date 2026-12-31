@@ -131,6 +131,29 @@ Test on two phones (or one phone + emulator):
 5. Turn off the child phone's internet → limits/downtime still enforce
    offline; usage syncs when internet returns.
 
+## 8. Phase 2: location, places, SOS, weekly report
+
+No extra Firebase setup and **no Google Maps API key** is needed for
+Phase 2 — the parent app deep-links to Google Maps. On the child phone:
+
+1. Allow **Location**, then in app settings set location to
+   **"Allow all the time"** (background location). Without it, home/school
+   geofence alerts will not fire and the parent gets a permission alert.
+2. Allow **Notifications** so the persistent protection notification and
+   SOS confirmation stay visible.
+3. Parent app → **Places** → add Ghar (Home) and School. Use
+   "bachche ki abhi ki location" while the child is at that place, or type
+   latitude/longitude manually. Radius 100–1000 m (200–300 m works well
+   for a school).
+4. Parent app → **Location** shows last location, battery and today's
+   route; **Refresh location** asks the child phone for a fresh fix.
+5. Child app → **SOS** button sends location + battery after a confirm tap.
+6. Weekly report is generated every Monday 8am IST by the `weeklyReport`
+   function (redeploy functions to enable it) and also computed in-app as
+   a fallback.
+
+Location points auto-delete after 30 days (`cleanupOldLocations`).
+
 ## Troubleshooting
 
 - **"Firebase setup needed" screen** — `google-services.json` missing or
