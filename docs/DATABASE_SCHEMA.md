@@ -2,30 +2,41 @@
 
 ```text
 families/{familyId}
-  ownerUid, plan, createdAt
+  ownerUid, name, plan, parentFcmTokens [token], createdAt
 
 families/{familyId}/children/{childId}
   name, ageBand, pairedDeviceId, createdAt
 
-devices/{deviceId}
-  familyId, childId, model, androidVersion, batteryPercent,
-  lastSeenAt, permissionHealth { usageAccess, accessibility, overlay,
+devices/{deviceId}                      # created by redeemPairingCode only
+  familyId, childId, model, androidVersion, appVersion, batteryPercent,
+  fcmToken, pairedAt, lastSeenAt,
+  permissionHealth { usageAccess, accessibility, overlay,
   location, batteryExemption }
 
-policies/{childId}
-  version, appLimits { packageName: minutesPerDay },
-  blockedApps [packageName], alwaysAllowed [packageName],
-  downtime [{ name, days, startTime, endTime }], updatedAt
+policies/{childId}                      # written only via setPolicy function
+  familyId, childId, version,
+  appLimitsMinutes { packageName: minutesPerDay },
+  blockedApps [packageName], alwaysAllowedApps [packageName],
+  downtime [{ name, daysOfWeek [1=Mon..7=Sun],
+              startMinuteOfDay, endMinuteOfDay }],
+  instantBlock, updatedAt
+
+pairingCodes/{codeId}                   # server-only, never client-readable
+  familyId, childId, codeHash (salted SHA-256), salt, createdBy,
+  createdAt, expiresAt (10 min), used, usedByDeviceId
+
+pairingAttempts/{ipHash}                # server-only rate-limit records
+  attempts [epochMillis], updatedAt
 
 usageDaily/{childId}_{yyyy-MM-dd}
   familyId, childId, date, totalMinutes,
   apps { packageName: minutes }, updatedAt
 
 locations/{childId}/points/{pointId}
-  lat, lng, accuracyMeters, recordedAt   # auto-delete after 30 days
+  familyId, lat, lng, accuracyMeters, recordedAt  # auto-delete after 30 days
 
 geofences/{childId}/places/{placeId}
-  name, lat, lng, radiusMeters, alertOnEnter, alertOnExit
+  familyId, name, lat, lng, radiusMeters, alertOnEnter, alertOnExit
 
 alerts/{familyId}/items/{alertId}
   type, childId, message, createdAt, read
