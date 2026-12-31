@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Family Safety Child</string>
+    <string name="accessibility_service_label">Family Safety app detection</string>
+    <string name="accessibility_service_description">Detects which app is open so parent-set app limits and downtime can be applied. It does not read messages or screen content.</string>
+</resources>
