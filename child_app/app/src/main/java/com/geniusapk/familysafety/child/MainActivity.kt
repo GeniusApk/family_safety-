@@ -5,18 +5,23 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 
 /**
- * Child home + permission wizard entry.
- * Disclosure is shown before any permission is requested.
+ * Child home + permission wizard + pairing entry.
+ * Disclosure is shown before any permission is requested, and the app
+ * always stays visible with a persistent notification.
  */
 class MainActivity : Activity() {
+
+    private var pairingStatus: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +39,8 @@ class MainActivity : Activity() {
 
     private fun render() {
         val health = PermissionHealth.check(this)
+        val paired = DeviceIdentity.isPaired(this)
+        val firebaseReady = FirebaseSync.isConfigured(this)
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -64,9 +71,64 @@ class MainActivity : Activity() {
                 "This app applies parent-set app limits, study time and " +
                 "location sharing. It always stays visible with a notification."
         )
+
+        addText("Pairing / Parent se connect", 20f, bold = true)
+        when {
+            paired -> {
+                addText("Connected hai / This phone is paired with your parent.")
+                addButton("Sync now") {
+                    FirebaseSync.uploadNow(this)
+                    FirebaseSync.refreshPolicy(this)
+                    pairingStatus = "Sync started…"
+                    render()
+                }
+            }
+            !firebaseReady -> {
+                addText(
+                    "Firebase setup baki hai. Parent ko docs/FIREBASE_SETUP.md " +
+                        "follow karke setup complete karna hoga.\n" +
+                        "Firebase is not configured in this build yet."
+                )
+            }
+            else -> {
+                addText(
+                    "Parent ke phone se 6-digit code lo aur yahan daalo.\n" +
+                        "Enter the 6-digit code from your parent's phone."
+                )
+                val codeInput = EditText(this).apply {
+                    hint = "6-digit code"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setPadding(24, 24, 24, 24)
+                }
+                layout.addView(codeInput)
+                addButton("Pair this phone") {
+                    val code = codeInput.text.toString().trim()
+                    if (code.length != 6) {
+                        pairingStatus = "6-digit code daalo."
+                        render()
+                        return@addButton
+                    }
+                    pairingStatus = "Pairing…"
+                    render()
+                    FirebaseSync.pairWithCode(this, code) { success, message ->
+                        runOnUiThread {
+                            pairingStatus = message
+                            if (success) {
+                                SyncWorker.schedule(this)
+                            }
+                            render()
+                        }
+                    }
+                }
+            }
+        }
+        pairingStatus?.let { addText(it) }
+
         addText("Setup status", 20f, bold = true)
         addText("Usage access: ${status(health.usageAccess)}")
+        addText("Accessibility (app detection): ${status(health.accessibility)}")
         addText("Display over other apps: ${status(health.overlay)}")
+        addText("Location: ${status(health.location)}")
         addText("Battery exemption: ${status(health.batteryExemption)}")
 
         if (!health.usageAccess) {
@@ -84,8 +146,10 @@ class MainActivity : Activity() {
                 )
             }
         }
-        addButton("3. Enable Accessibility (app detection)") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        if (!health.accessibility) {
+            addButton("3. Enable Accessibility (app detection)") {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
         if (!health.batteryExemption) {
             addButton("4. Allow Background Running") {
