@@ -1,26 +1,45 @@
 package com.geniusapk.familysafety.child
 
+import android.Manifest
 import android.app.AppOpsManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 
 /** Checks whether the permissions protection depends on are still granted. */
 object PermissionHealth {
 
     data class Health(
         val usageAccess: Boolean,
+        val accessibility: Boolean,
         val overlay: Boolean,
+        val location: Boolean,
         val batteryExemption: Boolean
     ) {
-        val allOk: Boolean get() = usageAccess && overlay && batteryExemption
+        val allOk: Boolean
+            get() = usageAccess && accessibility && overlay && location &&
+                batteryExemption
+
+        /** Map written to devices/{deviceId}.permissionHealth for the parent. */
+        fun toMap(): Map<String, Boolean> = mapOf(
+            "usageAccess" to usageAccess,
+            "accessibility" to accessibility,
+            "overlay" to overlay,
+            "location" to location,
+            "batteryExemption" to batteryExemption
+        )
     }
 
     fun check(context: Context): Health {
         return Health(
             usageAccess = hasUsageAccess(context),
+            accessibility = isAccessibilityEnabled(context),
             overlay = Settings.canDrawOverlays(context),
+            location = hasLocationPermission(context),
             batteryExemption = isIgnoringBatteryOptimizations(context)
         )
     }
@@ -42,6 +61,27 @@ object PermissionHealth {
             )
         }
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun isAccessibilityEnabled(context: Context): Boolean {
+        val expected = ComponentName(context, AppDetectionService::class.java)
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(':').any {
+            ComponentName.unflattenFromString(it) == expected
+        }
+    }
+
+    private fun hasLocationPermission(context: Context): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
     }
 
     private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
