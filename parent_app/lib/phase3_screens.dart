@@ -70,7 +70,7 @@ class OnboardingScreen extends StatelessWidget {
           ),
           SizedBox(height: 20),
           Text(
-            privacyPolicyUrl.isEmpty
+            privacyPolicyUrl == ''
                 ? 'Privacy policy: pilot ke dauran docs/PRIVACY_POLICY.md '
                     'repo me hai; public link Play launch se pehle yahan '
                     'aayega.'
