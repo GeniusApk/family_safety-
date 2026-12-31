@@ -1,0 +1,23 @@
+# Secrets and local config
+.env
+*.env
+google-services.json
+service-account*.json
+.dev.vars
+.wrangler/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+
+# Flutter
+.dart_tool/
+.packages
+build/
+pubspec.lock
+
+# Node
+node_modules/
