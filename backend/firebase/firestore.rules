@@ -58,7 +58,8 @@ service cloud.firestore {
         && request.resource.data.childId == resource.data.childId
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['batteryPercent', 'lastSeenAt', 'permissionHealth',
-                       'fcmToken', 'appVersion', 'model', 'androidVersion']);
+                       'fcmToken', 'appVersion', 'model', 'androidVersion',
+                       'lastLocation', 'lastPlace']);
       allow delete: if signedIn() && isFamilyOwner(resource.data.familyId);
     }
 
@@ -88,7 +89,14 @@ service cloud.firestore {
     match /locations/{childId}/points/{pointId} {
       allow read: if signedIn() && isFamilyOwner(resource.data.familyId);
       allow create: if isOwnChild(childId)
-        && request.auth.token.familyId == request.resource.data.familyId;
+        && request.auth.token.familyId == request.resource.data.familyId
+        && request.resource.data.childId == childId
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90
+        && request.resource.data.lat <= 90
+        && request.resource.data.lng is number
+        && request.resource.data.lng >= -180
+        && request.resource.data.lng <= 180;
       allow update, delete: if false;
     }
 
@@ -97,7 +105,19 @@ service cloud.firestore {
       allow read: if signedIn()
         && (isFamilyOwner(resource.data.familyId) || isOwnChild(childId));
       allow create, update: if signedIn()
-        && isFamilyOwner(request.resource.data.familyId);
+        && isFamilyOwner(request.resource.data.familyId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90
+        && request.resource.data.lat <= 90
+        && request.resource.data.lng is number
+        && request.resource.data.lng >= -180
+        && request.resource.data.lng <= 180
+        && request.resource.data.radiusMeters is number
+        && request.resource.data.radiusMeters >= 50
+        && request.resource.data.radiusMeters <= 5000;
       allow delete: if signedIn() && isFamilyOwner(resource.data.familyId);
     }
 
@@ -106,7 +126,8 @@ service cloud.firestore {
       allow read: if isFamilyOwner(familyId);
       allow create: if signedIn()
         && (isFamilyOwner(familyId)
-            || (isChildDevice() && request.auth.token.familyId == familyId))
+            || (isChildDevice() && request.auth.token.familyId == familyId
+                && request.resource.data.childId == request.auth.token.childId))
         && request.resource.data.type in [
              'new_app', 'app_removed', 'permission_off', 'geofence_enter',
              'geofence_exit', 'low_battery', 'sos', 'limit_reached', 'info'
@@ -116,6 +137,13 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['read']);
       allow delete: if isFamilyOwner(familyId);
+    }
+
+    // Weekly reports: written by the scheduled Cloud Function only;
+    // the owning parent reads them.
+    match /weeklyReports/{reportId} {
+      allow read: if signedIn() && isFamilyOwner(resource.data.familyId);
+      allow write: if false;
     }
 
     // Pairing codes and rate-limit records: server only, never client-readable.
