@@ -18,11 +18,13 @@ object PermissionHealth {
         val accessibility: Boolean,
         val overlay: Boolean,
         val location: Boolean,
+        val backgroundLocation: Boolean,
+        val notifications: Boolean,
         val batteryExemption: Boolean
     ) {
         val allOk: Boolean
             get() = usageAccess && accessibility && overlay && location &&
-                batteryExemption
+                backgroundLocation && notifications && batteryExemption
 
         /** Map written to devices/{deviceId}.permissionHealth for the parent. */
         fun toMap(): Map<String, Boolean> = mapOf(
@@ -30,6 +32,8 @@ object PermissionHealth {
             "accessibility" to accessibility,
             "overlay" to overlay,
             "location" to location,
+            "backgroundLocation" to backgroundLocation,
+            "notifications" to notifications,
             "batteryExemption" to batteryExemption
         )
     }
@@ -40,6 +44,8 @@ object PermissionHealth {
             accessibility = isAccessibilityEnabled(context),
             overlay = Settings.canDrawOverlays(context),
             location = hasLocationPermission(context),
+            backgroundLocation = LocationSync.hasBackgroundLocation(context),
+            notifications = hasNotificationPermission(context),
             batteryExemption = isIgnoringBatteryOptimizations(context)
         )
     }
@@ -82,6 +88,13 @@ object PermissionHealth {
             context, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         return fine || coarse
+    }
+
+    private fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return true
+        return ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
