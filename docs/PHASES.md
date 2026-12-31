@@ -42,13 +42,26 @@ offline after the limit, and the report shows correct usage.
 Acceptance: child enters school geofence, parent gets push within 2 minutes
 on a Xiaomi and a Samsung phone.
 
-## Phase 3 — Pilot and Play readiness (weeks 7–8)
+## Phase 3 — Pilot and Play readiness (weeks 7–8) — code/docs done, pilot pending
 
-- Test on Xiaomi, Samsung, Oppo, Vivo, Realme, Pixel
-- Fix OEM battery-kill issues with per-brand setup guides
-- Pilot with 10–20 families for 14 days
-- Privacy policy, Data safety form, Accessibility declaration video
-- `isMonitoringTool` manifest flag and prominent disclosure screens
+- [x] Prominent disclosure + consent before permissions (Hindi+English,
+      re-viewable), `isMonitoringTool=child_monitoring` verified
+- [x] OEM battery-kill guides in child app (auto-detected brand),
+      parent app and `docs/OEM_GUIDES.md`
+- [x] Setup checklist with live ticks + health banner/notification
+- [x] Parent onboarding/transparency screen + pilot feedback form
+      (write-only Firestore `feedback` collection)
+- [x] `docs/PRIVACY_POLICY.md` draft ready to host
+- [x] `docs/PLAY_STORE.md`: listing, Data safety, Accessibility +
+      background-location declarations, demo-video script
+- [x] `docs/PILOT.md`: 14-day plan, recruitment, check-ins, metrics
+- [x] Version bump to 0.3.0 (both apps)
+- [ ] Compile Phase 3 locally (Antigravity) — owner: Aakib
+- [ ] Firebase setup + two-phone test — owner: Aakib (see FIREBASE_SETUP.md)
+- [ ] Test on Xiaomi, Samsung, Oppo, Vivo, Realme, Pixel — owner: Aakib/pilot
+- [ ] Host privacy policy, finalise product name/icon/screenshots
+- [ ] Pilot with 10–20 families for 14 days — owner: Aakib
+- [ ] Play submission (declarations, demo video, reviewer account)
 
 Go criteria: 10+ families active on day 14, 70%+ parents finish setup without
 help, 5+ parents willing to pay.
