@@ -1,6 +1,9 @@
 package com.geniusapk.familysafety.child
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -129,7 +132,15 @@ class MainActivity : Activity() {
         addText("Accessibility (app detection): ${status(health.accessibility)}")
         addText("Display over other apps: ${status(health.overlay)}")
         addText("Location: ${status(health.location)}")
+        addText("Background location (ghar/school alerts): ${status(health.backgroundLocation)}")
+        addText("Notifications: ${status(health.notifications)}")
         addText("Battery exemption: ${status(health.batteryExemption)}")
+        addText(
+            "Location sharing ON hai jab phone paired hai — parent tumhari " +
+                "location aur ghar/school aane-jaane ke alerts dekh sakta hai.\n" +
+                "Location sharing is ON while paired: your parent can see " +
+                "your location and home/school arrival alerts."
+        )
 
         if (!health.usageAccess) {
             addButton("1. Allow Usage Access") {
@@ -161,9 +172,57 @@ class MainActivity : Activity() {
                 )
             }
         }
-        addButton("SOS — Share My Location") {
-            // TODO Phase 2: write SOS alert with current location.
-            addText("SOS will send your location to your parent (Phase 2).")
+        if (!health.location) {
+            addButton("5. Allow Location") {
+                requestPermissions(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    ),
+                    1001
+                )
+            }
+        } else if (!health.backgroundLocation) {
+            addButton("5. Allow Background Location (Allow all the time)") {
+                // Android requires a separate settings step for background
+                // location; the system screen explains it to the child.
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
+        if (!health.notifications &&
+            android.os.Build.VERSION.SDK_INT >= 33
+        ) {
+            addButton("6. Allow Notifications") {
+                requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    1002
+                )
+            }
+        }
+        addButton("SOS — Madad chahiye / I need help") {
+            AlertDialog.Builder(this)
+                .setTitle("SOS bhejein? / Send SOS?")
+                .setMessage(
+                    "Tumhari location aur battery parent ko bheji jayegi.\n" +
+                        "Your location and battery will be sent to your parent."
+                )
+                .setPositiveButton("SOS bhejo / Send") { _, _ ->
+                    pairingStatus = "SOS bhej rahe hain… / Sending SOS…"
+                    render()
+                    FirebaseSync.sendSos(this) { _, message ->
+                        runOnUiThread {
+                            pairingStatus = message
+                            render()
+                        }
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         val scroll = ScrollView(this).apply { addView(layout) }
@@ -173,6 +232,20 @@ class MainActivity : Activity() {
         )
         layout.gravity = Gravity.TOP
         setContentView(scroll)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            LocationSync.start(this)
+            GeofenceManager.start(this)
+            FirebaseSync.uploadNow(this)
+        }
+        render()
     }
 
     private fun status(ok: Boolean): String = if (ok) "ON" else "OFF — setup needed"
