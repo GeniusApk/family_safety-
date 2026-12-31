@@ -3,6 +3,7 @@ package com.geniusapk.familysafety.child
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
@@ -33,6 +34,10 @@ class ProtectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Refresh the persistent notification so it reflects setup health
+        // (repair guidance instead of silent failure). No extra alerts:
+        // permission-off push alerts are deduped in FirebaseSync.
+        startForeground(NOTIFICATION_ID, buildNotification())
         FirebaseSync.uploadNow(this)
         LocationSync.start(this)
         return START_STICKY
@@ -60,10 +65,27 @@ class ProtectionService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val health = PermissionHealth.check(this)
+        val tapIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title: String
+        val text: String
+        if (health.allOk) {
+            title = "Family Safety is on"
+            text = "Parent-set limits and location sharing are active"
+        } else {
+            title = "Family Safety setup incomplete / Setup baki hai"
+            text = "Tap to finish setup so limits and location keep working"
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Family Safety is on")
-            .setContentText("Parent-set limits and location sharing are active")
+            .setContentTitle(title)
+            .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentIntent(tapIntent)
             .setOngoing(true)
             .build()
     }
